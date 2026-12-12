@@ -1,4 +1,5 @@
 # SPDX-FileCopyrightText: Copyright The Zephyr Project Contributors
 # SPDX-License-Identifier: Apache-2.0
 
+source "drivers/sensor/qst/qmc5883p/Kconfig"
 source "drivers/sensor/qst/qmi8658a/Kconfig"

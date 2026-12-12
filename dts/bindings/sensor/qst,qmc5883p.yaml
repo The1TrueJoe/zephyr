@@ -1,0 +1,97 @@
+# SPDX-FileCopyrightText: Copyright The Zephyr Project Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+description: |
+  QST QMC5883P 3-axis magnetometer
+
+  The driver reports SENSOR_CHAN_MAGN_X, _Y, _Z and _XYZ in gauss. By default
+  each sensor_sample_fetch() starts a single measurement and the part returns
+  to suspend when it is done, so it draws its suspend current between samples.
+  Setting odr to a non-zero rate keeps it measuring in normal mode instead.
+
+  The part has no interrupt output: the driver polls its status register.
+
+  To switch the part's supply, put it in a power domain, for example
+  power-domain-gpio. The driver checks the chip ID and writes its
+  configuration each time the domain turns on.
+
+compatible: "qst,qmc5883p"
+
+include: [sensor-device.yaml, i2c-device.yaml]
+
+properties:
+  range:
+    type: int
+    default: 8
+    description: |
+      Full-scale range in gauss. The default leaves headroom for local fields
+      well above the Earth's (about 0.5 gauss) at 3750 LSB per gauss. Use 2
+      for the highest resolution (15000 LSB/G), or 12 or 30 for stronger
+      fields.
+    enum:
+      - 2
+      - 8
+      - 12
+      - 30
+
+  oversampling:
+    type: int
+    default: 8
+    description: |
+      Oversampling ratio (OSR1). Each halving roughly halves the time and
+      charge per measurement and raises the noise by about 1.4 times. The
+      default is the lowest-noise setting.
+    enum:
+      - 1
+      - 2
+      - 4
+      - 8
+
+  odr:
+    type: int
+    default: 0
+    description: |
+      Output data rate in Hz for normal (continuous) mode. 0, the default,
+      takes one single measurement per sample fetch and keeps the part
+      suspended in between.
+    enum:
+      - 0
+      - 10
+      - 50
+      - 100
+      - 200
+
+  status-check-interval:
+    type: int
+    default: 1
+    description: |
+      In single-measurement mode, read the status register with the data on
+      one sample fetch in this many. The others trust the conversion wait and
+      read only the six data bytes, a third less bus traffic per sample. A
+      checked fetch that finds the data not ready falls back to polling, and
+      the driver checks every fetch from then on. The default, 1, checks
+      every fetch. Ignored in normal mode.
+
+examples:
+  - |
+    #include <zephyr/dt-bindings/gpio/gpio.h>
+
+    mag_power: mag-power {
+      compatible = "power-domain-gpio";
+      #power-domain-cells = <0>;
+      enable-gpios = <&gpio0 20 GPIO_ACTIVE_HIGH>;
+      startup-delay-us = <50000>;
+      zephyr,pm-device-runtime-auto;
+    };
+
+    i2c {
+      #address-cells = <1>;
+      #size-cells = <0>;
+
+      magnetometer@2c {
+        compatible = "qst,qmc5883p";
+        reg = <0x2c>;
+        power-domains = <&mag_power>;
+        zephyr,pm-device-runtime-auto;
+      };
+    };

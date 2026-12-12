@@ -1,0 +1,12 @@
+# QST QMC5883P 3-axis magnetometer driver configuration options
+#
+# SPDX-FileCopyrightText: Copyright The Zephyr Project Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+config QMC5883P
+	bool "QST QMC5883P 3-axis magnetometer"
+	default y
+	depends on DT_HAS_QST_QMC5883P_ENABLED
+	select I2C
+	help
+	  Enable driver for the QST QMC5883P three-axis magnetometer.
