@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: Copyright The Zephyr Project Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+shield:
+  name: adafruit_qmc5883p
+  full_name: Adafruit QMC5883P Triple Axis Magnetometer Shield
+  vendor: adafruit
+  supported_features:
+    - sensor

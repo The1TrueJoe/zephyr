@@ -1,0 +1,20 @@
+/*
+ * SPDX-FileCopyrightText: Copyright The Zephyr Project Contributors
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/ {
+	aliases {
+		magn0 = &adafruit_qmc5883p;
+	};
+};
+
+&zephyr_i2c {
+	status = "okay";
+
+	adafruit_qmc5883p: qmc5883p@2c {
+		compatible = "qst,qmc5883p";
+		reg = <0x2c>;
+	};
+};
