@@ -37,8 +37,12 @@
 #define T_SU_STP	T_HIGH
 #define T_BUF		T_LOW
 
-#define NS_TO_SYS_CLOCK_HW_CYCLES(ns) \
-	((uint64_t)sys_clock_hw_cycles_per_sec() * (ns) / NSEC_PER_SEC + 1)
+/*
+ * Delays are in microseconds, rounded up, and timed with k_busy_wait() rather
+ * than the system timer: where that timer is slow (32 kHz on nRF), timing on
+ * it turns every delay into a full timer tick of about 30 us.
+ */
+#define NS_TO_US(ns) DIV_ROUND_UP(ns, NSEC_PER_USEC)
 
 int i2c_bitbang_configure(struct i2c_bitbang *context, uint32_t dev_config)
 {
@@ -50,12 +54,12 @@ int i2c_bitbang_configure(struct i2c_bitbang *context, uint32_t dev_config)
 	/* Setup speed to use */
 	switch (I2C_SPEED_GET(dev_config)) {
 	case I2C_SPEED_STANDARD:
-		context->delays[T_LOW]  = NS_TO_SYS_CLOCK_HW_CYCLES(4700);
-		context->delays[T_HIGH] = NS_TO_SYS_CLOCK_HW_CYCLES(4000);
+		context->delays[T_LOW]  = NS_TO_US(4700);
+		context->delays[T_HIGH] = NS_TO_US(4000);
 		break;
 	case I2C_SPEED_FAST:
-		context->delays[T_LOW]  = NS_TO_SYS_CLOCK_HW_CYCLES(1300);
-		context->delays[T_HIGH] = NS_TO_SYS_CLOCK_HW_CYCLES(600);
+		context->delays[T_LOW]  = NS_TO_US(1300);
+		context->delays[T_HIGH] = NS_TO_US(600);
 		break;
 	default:
 		return -ENOTSUP;
@@ -100,13 +104,9 @@ static int i2c_get_sda(struct i2c_bitbang *context)
 	return context->io->get_sda(context->io_context);
 }
 
-static void i2c_delay(unsigned int cycles_to_wait)
+static void i2c_delay(unsigned int us)
 {
-	uint32_t start = k_cycle_get_32();
-
-	/* Wait until the given number of cycles have passed */
-	while (k_cycle_get_32() - start < cycles_to_wait) {
-	}
+	k_busy_wait(us);
 }
 
 static void i2c_start(struct i2c_bitbang *context)
