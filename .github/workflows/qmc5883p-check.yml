@@ -1,0 +1,103 @@
+# Test branch only, never part of the PR: compliance with the full module
+# set, build_all/sensor on native_sim, magn_polling on two real boards, and the
+# Adafruit QMC5883P shield scenario, for the series 467e846b1..HEAD~1.
+name: QMC5883P series checks
+
+on:
+  push:
+    branches: [ci-qmc5883p]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SERIES: 467e846b1..HEAD~1
+
+jobs:
+  compliance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - run: echo "$HOME/.local/bin" >> $GITHUB_PATH
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r scripts/requirements-actions.txt --require-hashes
+      - name: west setup (full module set)
+        run: |
+          west init -l . || true
+          west config manifest.group-filter -- +ci,-optional
+          west update -o=--depth=1 -n 2>&1 1> west.update.log || west update -o=--depth=1 -n
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "lts/*"
+      - run: npm --prefix ./scripts/ci ci --ignore-scripts
+      - name: check_compliance.py (all checks)
+        run: |
+          export ZEPHYR_BASE=$PWD
+          git config diff.renameLimit 10000
+          ./scripts/ci/check_compliance.py --annotate -c "$SERIES" || true
+          ./scripts/ci/check_compliance.py -l
+          fail=0
+          for f in $(./scripts/ci/check_compliance.py -l); do
+            if [ -s "$f.txt" ]; then echo "::error::$f"; cat "$f.txt"; fail=1; fi
+          done
+          ./scripts/checkpatch.pl --git "$SERIES" || fail=1
+          exit $fail
+
+  twister:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    container:
+      image: ghcr.io/zephyrproject-rtos/ci:v0.29.4
+      options: '--entrypoint /bin/bash'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: west setup
+        run: |
+          git config --global --add safe.directory '*'
+          echo "ZEPHYR_SDK_INSTALL_DIR=/opt/toolchains/zephyr-sdk-$(cat SDK_VERSION)" >> $GITHUB_ENV
+          ls /opt/toolchains
+          west init -l . || true
+          west config manifest.group-filter -- +ci,+testing
+          west update -o=--depth=1 -n 2>&1 1> west.update.log || west update -o=--depth=1 -n
+          pip install -r scripts/requirements-actions.txt --require-hashes
+          west packages pip --install
+      - name: build_all/sensor on native_sim
+        run: |
+          export ZEPHYR_BASE=$PWD ZEPHYR_TOOLCHAIN_VARIANT=zephyr
+          ./scripts/twister -T tests/drivers/build_all/sensor --integration -j 4 -v --inline-logs -O out-native
+      - name: Driver built into native_sim build_all
+        run: |
+          find out-native -path '*drivers.sensor.build*' -name zephyr.map | head -1 | xargs grep -c qmc5883p
+      - name: Adafruit QMC5883P shield scenario
+        run: |
+          export ZEPHYR_BASE=$PWD ZEPHYR_TOOLCHAIN_VARIANT=zephyr
+          ./scripts/twister -T samples/sensor/magn_polling -s sample.sensor.magn_polling.qmc5883p \
+            -j 4 -v --inline-logs -O out-shield
+      - name: magn_polling with the sensor on i2c0, nrf52840dk and frdm_k64f
+        run: |
+          export ZEPHYR_BASE=$PWD ZEPHYR_TOOLCHAIN_VARIANT=zephyr
+          cat > qmc.overlay <<'DTS'
+          / { aliases { magn0 = &qmc; }; };
+          &i2c0 {
+                  status = "okay";
+                  qmc: qmc5883p@2c {
+                          compatible = "qst,qmc5883p";
+                          reg = <0x2c>;
+                          status-check-interval = <64>;
+                  };
+          };
+          DTS
+          for b in nrf52840dk/nrf52840 frdm_k64f; do
+            west build -p always -b $b -d out-$(echo $b | tr / _) samples/sensor/magn_polling -- \
+              -DEXTRA_DTC_OVERLAY_FILE=$PWD/qmc.overlay -DCONFIG_COMPILER_WARNINGS_AS_ERRORS=y
+            grep -c qmc5883p out-$(echo $b | tr / _)/zephyr/zephyr.map
+          done
